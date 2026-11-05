@@ -40,6 +40,8 @@ def _(Path, merge_csv_files, pl):
     # Process all experiments in raw_data/
     # Aggregate per well_id .csvs into a experiment_id .parquet file
     raw_data_dir = Path("raw_data")
+    processed_data_dir = Path("processed_data")
+    parquet_paths = []
 
     for results_directory in raw_data_dir.iterdir():
         if results_directory.is_dir():
@@ -55,13 +57,14 @@ def _(Path, merge_csv_files, pl):
 
             # Merge all the csv files into a single dataframe
             merge_csv_files(results_directory, df_conditions)
-    return
+            parquet_paths.append(processed_data_dir / f"{experiment_id}.parquet")
+    return (parquet_paths,)
 
 
 @app.cell
-def _(pl):
-    # Aggregate all experiments into a single lazy DataFrame
-    lazy_df = pl.scan_parquet("processed_data/*.parquet")
+def _(parquet_paths, pl):
+    # Aggregate experiments from the chosen raw data folder
+    lazy_df = pl.scan_parquet([str(path) for path in parquet_paths])
     return (lazy_df,)
 
 
@@ -73,11 +76,11 @@ def _(lazy_df):
     # Remove metadata and unwanted features from features to plot
     keywords = ["area", "solidity", "mean_int", "sum_int", "max_mean"]
     exclude_keywords = ["bbox", "convex", "filled", "equivalent"]
-    features_to_plot = [
+    features_to_plot = sorted(
         col
         for col in df_columns
         if any(kw in col for kw in keywords) and not any(ex_kw in col for ex_kw in exclude_keywords)
-    ]
+    )
     return (features_to_plot,)
 
 
@@ -107,8 +110,10 @@ def _(donor_ids, features_to_plot, group_ids, mo):
         label="Treatment groups",
     )
 
-    x_radio = mo.ui.radio(options=features_to_plot, value=features_to_plot[5], label="X-axis")
-    y_radio = mo.ui.radio(options=features_to_plot, value=features_to_plot[6], label="Y-axis")
+    x_default = features_to_plot[0]
+    y_default = features_to_plot[1] if len(features_to_plot) > 1 else features_to_plot[0]
+    x_radio = mo.ui.radio(options=features_to_plot, value=x_default, label="X-axis")
+    y_radio = mo.ui.radio(options=features_to_plot, value=y_default, label="Y-axis")
 
     # Generate data aggregation strategy UI element
     aggregation_strategies = ["single_cell", "organoid", "well"]

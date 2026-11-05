@@ -40,6 +40,8 @@ def _():
 @app.cell
 def _(Path, merge_csv_files, pl):
     raw_data_dir = Path("raw_data")
+    processed_data_dir = Path("processed_data")
+    parquet_paths = []
 
     for results_directory in raw_data_dir.iterdir():
         if results_directory.is_dir():
@@ -52,12 +54,13 @@ def _(Path, merge_csv_files, pl):
             df_conditions = pl.read_csv(str(df_conditions_path))
 
             merge_csv_files(results_directory, df_conditions)
-    return
+            parquet_paths.append(processed_data_dir / f"{experiment_id}.parquet")
+    return (parquet_paths,)
 
 
 @app.cell
-def _(pl):
-    lazy_df = pl.scan_parquet("processed_data/*.parquet")
+def _(parquet_paths, pl):
+    lazy_df = pl.scan_parquet([str(path) for path in parquet_paths])
     return (lazy_df,)
 
 
@@ -65,116 +68,27 @@ def _(pl):
 def _(lazy_df):
     df_columns = lazy_df.collect_schema().names()
 
-    signal_intensity_candidates = [
-        "membrane_Occludin_RFP_mean_int",
-        "membrane_Occludin_RFP_sum_int",
-        "membrane_Occludin_RFP_max_mean_ratio",
-        "cell_Occludin_RFP_mean_int",
-        "cell_Occludin_RFP_sum_int",
-        "cell_Occludin_RFP_max_mean_ratio",
-        "membrane_Claudin-1_AF750_mean_int",
-        "membrane_Claudin-1_AF750_sum_int",
-        "membrane_Claudin-1_AF750_max_mean_ratio",
-        "cell_Claudin-1_AF750_mean_int",
-        "cell_Claudin-1_AF750_sum_int",
-        "cell_Claudin-1_AF750_max_mean_ratio",
-        "membrane_CellMask_AF647_mean_int",
-        "membrane_CellMask_AF647_sum_int",
-        "membrane_CellMask_AF647_max_mean_ratio",
-        "cell_CellMask_AF647_mean_int",
-        "cell_CellMask_AF647_sum_int",
-        "cell_CellMask_AF647_max_mean_ratio",
-        "nuclei_DAPI_mean_int",
-        "nuclei_DAPI_sum_int",
-        "nuclei_DAPI_max_mean_ratio",
-        "membrane_E-Cadherin_FITC_mean_int",
-        "membrane_E-Cadherin_FITC_sum_int",
-        "membrane_E-Cadherin_FITC_max_mean_ratio",
-        "cell_E-Cadherin_FITC_mean_int",
-        "cell_E-Cadherin_FITC_sum_int",
-        "cell_E-Cadherin_FITC_max_mean_ratio",
-    ]
-    nuclei_morphology_candidates = [
-        "nuclei_area",
-        "nuclei_area_bbox",
-        "nuclei_area_convex",
-        "nuclei_area_filled",
-        "nuclei_axis_major_length",
-        "nuclei_axis_minor_length",
-        "nuclei_equivalent_diameter_area",
-        "nuclei_euler_number",
-        "nuclei_extent",
-        "nuclei_feret_diameter_max",
-        "nuclei_solidity",
-        "nuclei_inertia_tensor_eigvals-0",
-        "nuclei_inertia_tensor_eigvals-1",
-        "nuclei_inertia_tensor_eigvals-2",
-        "nuclei_DAPI_mean_int",
-        "nuclei_DAPI_min_int",
-        "nuclei_DAPI_max_int",
-        "nuclei_DAPI_std_int",
-        "nuclei_DAPI_max_mean_ratio",
-        "nuclei_DAPI_sum_int",
-    ]
-    organoid_morphology_candidates = [
-        "organoid_area",
-        "organoid_area_bbox",
-        "organoid_area_convex",
-        "organoid_area_filled",
-        "organoid_axis_major_length",
-        "organoid_axis_minor_length",
-        "organoid_equivalent_diameter_area",
-        "organoid_perimeter",
-        "organoid_eccentricity",
-        "organoid_euler_number",
-        "organoid_extent",
-        "organoid_feret_diameter_max",
-        "organoid_solidity",
-        "organoid_inertia_tensor_eigvals-0",
-        "organoid_inertia_tensor_eigvals-1",
-    ]
-    cell_morphology_candidates = [
-        "cell_area",
-        "cell_area_bbox",
-        "cell_area_convex",
-        "cell_area_filled",
-        "cell_axis_major_length",
-        "cell_axis_minor_length",
-        "cell_equivalent_diameter_area",
-        "cell_euler_number",
-        "cell_extent",
-        "cell_feret_diameter_max",
-        "cell_solidity",
-        "cell_inertia_tensor_eigvals-0",
-        "cell_inertia_tensor_eigvals-1",
-        "cell_inertia_tensor_eigvals-2",
-    ]
-    membrane_morphology_candidates = [
-        "membrane_area",
-        "membrane_area_bbox",
-        "membrane_area_convex",
-        "membrane_area_filled",
-        "membrane_axis_major_length",
-        "membrane_axis_minor_length",
-        "membrane_equivalent_diameter_area",
-        "membrane_euler_number",
-        "membrane_extent",
-        "membrane_feret_diameter_max",
-        "membrane_solidity",
-        "membrane_inertia_tensor_eigvals-0",
-        "membrane_inertia_tensor_eigvals-1",
-        "membrane_inertia_tensor_eigvals-2",
-    ]
+    intensity_tokens = ("mean_int", "sum_int", "max_mean_ratio")
 
-    def _existing(candidates):
-        return [col for col in candidates if col in df_columns]
+    def _is_intensity_stat(column_name):
+        return "_int" in column_name or "max_mean" in column_name
+
+    def _morphology(prefix):
+        prefix_token = f"{prefix}_"
+        return sorted(
+            col
+            for col in df_columns
+            if col.startswith(prefix_token) and not _is_intensity_stat(col)
+        )
 
     feature_groups = {
-        "signal_intensity": _existing(signal_intensity_candidates),
-        "nuclei_morphology": _existing(nuclei_morphology_candidates),
-        "organoid_morphology": _existing(organoid_morphology_candidates),
-        "cell_morphology": _existing(cell_morphology_candidates),
-        "membrane_morphology": _existing(membrane_morphology_candidates),
+        "signal_intensity": sorted(
+            col for col in df_columns if any(token in col for token in intensity_tokens)
+        ),
+        "nuclei_morphology": _morphology("nuclei"),
+        "organoid_morphology": _morphology("organoid"),
+        "cell_morphology": _morphology("cell"),
+        "membrane_morphology": _morphology("membrane"),
     }
     jointplot_features = sorted(
         set(
@@ -208,15 +122,21 @@ def _(donor_ids, feature_groups, group_ids, jointplot_features, mo):
     def _opts(options):
         return options if options else jointplot_features
 
-    x_radio = mo.ui.radio(options=jointplot_features, value=jointplot_features[0], label="X-axis")
+    def _value(options, index):
+        return options[min(index, len(options) - 1)]
+
+    x_radio = mo.ui.radio(
+        options=jointplot_features, value=_value(jointplot_features, 0), label="X-axis"
+    )
     y_radio = mo.ui.radio(
         options=jointplot_features,
-        value=jointplot_features[1] if len(jointplot_features) > 1 else jointplot_features[0],
+        value=_value(jointplot_features, 1),
         label="Y-axis",
     )
+    signal_options = _opts(feature_groups["signal_intensity"])
     signal_feature_radio = mo.ui.radio(
-        options=_opts(feature_groups["signal_intensity"]),
-        value=_opts(feature_groups["signal_intensity"])[0],
+        options=signal_options,
+        value=_value(signal_options, 0),
         label="Signal intensity feature",
     )
     signal_plot_type_radio = mo.ui.radio(
@@ -224,24 +144,28 @@ def _(donor_ids, feature_groups, group_ids, jointplot_features, mo):
         value="kde",
         label="Signal intensity plot type",
     )
+    nuclei_options = _opts(feature_groups["nuclei_morphology"])
     nuclei_feature_radio = mo.ui.radio(
-        options=_opts(feature_groups["nuclei_morphology"]),
-        value=_opts(feature_groups["nuclei_morphology"])[0],
+        options=nuclei_options,
+        value=_value(nuclei_options, 0),
         label="Nuclei morphology feature",
     )
+    organoid_options = _opts(feature_groups["organoid_morphology"])
     organoid_feature_radio = mo.ui.radio(
-        options=_opts(feature_groups["organoid_morphology"]),
-        value=_opts(feature_groups["organoid_morphology"])[0],
+        options=organoid_options,
+        value=_value(organoid_options, 0),
         label="Organoid morphology feature",
     )
+    cell_options = _opts(feature_groups["cell_morphology"])
     cell_feature_radio = mo.ui.radio(
-        options=_opts(feature_groups["cell_morphology"]),
-        value=_opts(feature_groups["cell_morphology"])[0],
+        options=cell_options,
+        value=_value(cell_options, 0),
         label="Cell morphology feature",
     )
+    membrane_options = _opts(feature_groups["membrane_morphology"])
     membrane_feature_radio = mo.ui.radio(
-        options=_opts(feature_groups["membrane_morphology"]),
-        value=_opts(feature_groups["membrane_morphology"])[0],
+        options=membrane_options,
+        value=_value(membrane_options, 0),
         label="Membrane morphology feature",
     )
     aggregation_radio = mo.ui.radio(

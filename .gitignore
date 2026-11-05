@@ -25,6 +25,7 @@ wheels/
 
 # Data folders
 raw_data/
+raw_data_p1/
 processed_data/
 results/
 figures/
