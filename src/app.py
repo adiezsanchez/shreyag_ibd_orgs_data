@@ -16,6 +16,7 @@ def _():
     from utils_data_analysis import (
         build_condition_order_by_group,
         condition_hue_order,
+        filter_quality_cells,
         get_unique_values,
         merge_csv_files,
     )
@@ -26,6 +27,7 @@ def _():
         build_condition_order_by_group,
         build_histogram,
         condition_hue_order,
+        filter_quality_cells,
         get_unique_values,
         merge_csv_files,
         mo,
@@ -133,9 +135,9 @@ def _(donor_ids, features_to_plot, group_ids, mo):
 
 
 @app.cell
-def _(build_condition_order_by_group, lazy_df, pl):
-    # Filter out cells not present in organoids
-    df_collected = lazy_df.filter(pl.col("organoid") != 0).collect()
+def _(build_condition_order_by_group, filter_quality_cells, lazy_df):
+    # Drop non-organoid cells and poorly segmented nuclei (low solidity)
+    df_collected = filter_quality_cells(lazy_df).collect()
     condition_order_by_group = build_condition_order_by_group(df_collected)
     return condition_order_by_group, df_collected
 

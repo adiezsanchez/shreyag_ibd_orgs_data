@@ -4,8 +4,10 @@ import pandas as pd
 import polars as pl
 
 from src.utils_data_analysis import (
+    DEFAULT_NUCLEI_SOLIDITY_MIN,
     build_condition_order_by_group,
     condition_hue_order,
+    filter_quality_cells,
     get_unique_values,
     merge_csv_files,
 )
@@ -16,6 +18,22 @@ def test_get_unique_values_returns_sorted_strings():
     df = pl.DataFrame({"donor_id": [2, 1, 2, None]})
     result = get_unique_values(df.lazy(), "donor_id")
     assert result == ["1", "2"]
+
+
+def test_filter_quality_cells_drops_non_organoid_and_low_solidity():
+    df = pl.DataFrame(
+        {
+            "organoid": [0, 1, 2, 3, 4],
+            "nuclei_solidity": [0.95, 0.5, 0.7, 0.9, None],
+            "nuclei_area": [10.0, 20.0, 30.0, 40.0, 50.0],
+        }
+    )
+    filtered = filter_quality_cells(df)
+    assert filtered["nuclei_area"].to_list() == [30.0, 40.0]
+    assert DEFAULT_NUCLEI_SOLIDITY_MIN == 0.7
+
+    custom = filter_quality_cells(df, nuclei_solidity_min=0.9)
+    assert custom["nuclei_area"].to_list() == [40.0]
 
 
 def test_build_condition_order_by_group_preserves_well_order():

@@ -3,6 +3,40 @@ from pathlib import Path
 
 import polars as pl
 
+# Default QC cut for nuclei segmentation quality. Incomplete or non-convex
+# nuclei typically have low solidity and are excluded from plots and summaries.
+DEFAULT_NUCLEI_SOLIDITY_MIN = 0.7
+
+
+def filter_quality_cells(
+    df: pl.LazyFrame | pl.DataFrame,
+    *,
+    nuclei_solidity_min: float = DEFAULT_NUCLEI_SOLIDITY_MIN,
+) -> pl.LazyFrame | pl.DataFrame:
+    """
+    Keep cells inside organoids with adequately segmented nuclei.
+
+    Rows with ``organoid == 0`` or ``nuclei_solidity`` below
+    ``nuclei_solidity_min`` are removed. The solidity cut drops incorrectly
+    segmented nuclei (incomplete or non-convex) so plotting and aggregated
+    summary statistics use the same cleaned single-cell population.
+
+    Parameters
+    ----------
+    df : pl.LazyFrame | pl.DataFrame
+        Input measurements containing ``organoid`` and ``nuclei_solidity``.
+    nuclei_solidity_min : float, default=DEFAULT_NUCLEI_SOLIDITY_MIN
+        Minimum accepted ``nuclei_solidity`` value (inclusive).
+
+    Returns
+    -------
+    pl.LazyFrame | pl.DataFrame
+        Filtered dataframe of the same type as ``df``.
+    """
+    return df.filter(
+        (pl.col("organoid") != 0) & (pl.col("nuclei_solidity") >= nuclei_solidity_min)
+    )
+
 
 def _ensure_directory_exists(directory_path):
     """

@@ -56,6 +56,20 @@ and exploring the resulting datasets through interactive Marimo apps.
 4. **Explore**: Use Marimo UIs to filter by donor/treatment group, aggregate
    data (`single_cell`, `organoid`, `well`), and render interactive plots.
 
+## Default quality filtering
+
+Before plotting or computing summary statistics (including well/organoid
+aggregates and plate-level counts), all Marimo apps apply a shared QC filter
+via `filter_quality_cells` in `src/utils_data_analysis.py`:
+
+- Keep only cells assigned to an organoid (`organoid != 0`).
+- Keep only nuclei with `nuclei_solidity >= 0.7`.
+
+The solidity threshold removes incorrectly segmented nuclei—typically
+incomplete or non-convex shapes—so those objects are ignored consistently
+across graphs and aggregated metrics. The default cut is
+`DEFAULT_NUCLEI_SOLIDITY_MIN = 0.7`.
+
 ## Development
 
 ### Launch editor

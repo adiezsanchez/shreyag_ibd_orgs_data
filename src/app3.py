@@ -36,6 +36,7 @@ def _():
     from utils_data_analysis import (
         build_condition_order_by_group,
         condition_hue_order,
+        filter_quality_cells,
         get_unique_values,
         merge_csv_files,
     )
@@ -50,6 +51,7 @@ def _():
         UMAP,
         build_condition_order_by_group,
         condition_hue_order,
+        filter_quality_cells,
         get_unique_values,
         ig,
         leidenalg,
@@ -295,8 +297,8 @@ def _(
 
 
 @app.cell
-def _(build_condition_order_by_group, lazy_df, pl):
-    lazy_base = lazy_df.filter(pl.col("organoid") != 0)
+def _(build_condition_order_by_group, filter_quality_cells, lazy_df):
+    lazy_base = filter_quality_cells(lazy_df)
     condition_order_by_group = build_condition_order_by_group(
         lazy_base.select(["group_number", "well_id", "condition"]).unique()
     )
